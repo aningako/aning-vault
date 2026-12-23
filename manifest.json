@@ -2,17 +2,43 @@
   "manifest_version": 3,
   "name": "aning vault",
   "version": "1.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvzJcEY9wknLmNwa9s6n2HisPMBURkxMBju/0ktSr8YRFJJ+zaQ9642qNtBDwm4zTtPR8Ta108yTwtFL/HYgoDdsKe7MEDFQf2fbOBjiQba8Tao0zNzG0zA3O1DTflMR75KuNi4DXuqRobsrDwxWH5sL2h2nxMdX26aj6xrhPBOQQPdlobFp45DUgRw3FJ10KkciSfaCHT3uo5hq5r7WYpYHecgxvl59a9vICfEr/MJUPWBC+Rpn7HaU55zAB5WVwJqAIuKt9UTS9qXUZ5mJX1IfxhHTHqs6HOVjhqcHM/Ghb3qwSotw0OMawvUIGQVmCalvbuhNXwzHmoMxGyXI4NwIDAQAB",
   "description": "Personal 2FA codes. Encrypted, local, terminal style. made by aning",
   "action": {
     "default_popup": "popup.html",
     "default_title": "aning vault",
-    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
   },
-  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
-  "background": { "service_worker": "background.js" },
-  "permissions": ["storage", "alarms", "idle", "activeTab", "scripting", "clipboardWrite"],
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage",
+    "alarms",
+    "idle",
+    "activeTab",
+    "scripting",
+    "clipboardWrite"
+  ],
   "commands": {
-    "_execute_action": { "suggested_key": { "default": "Ctrl+Shift+Y", "mac": "Command+Shift+Y" }, "description": "Open aning vault" }
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Y",
+        "mac": "Command+Shift+Y"
+      },
+      "description": "Open aning vault"
+    }
   },
   "minimum_chrome_version": "116"
 }
