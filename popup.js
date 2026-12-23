@@ -536,8 +536,7 @@ async function scanImage(src) {
     cv.width = bmp.width; cv.height = bmp.height; cv.getContext("2d").drawImage(bmp, 0, 0);
     cv.hidden = false; $(".drop-t").hidden = true;
     await sleep(350); // let the sweep show
-    if (!("BarcodeDetector" in window)) return scanMsg("QR scanning isn't built into Chrome on this OS. use the 'key' tab with the setup key (text under the QR).");
-    const codes = await new BarcodeDetector({ formats: ["qr_code"] }).detect(bmp);
+    const codes = await detectQR(bmp);
     const k = cv.clientWidth / cv.width;
     for (const c of codes) {
       const r = document.createElement("div"); r.className = "ret";
@@ -554,6 +553,35 @@ async function scanImage(src) {
   } catch (e) { scanMsg("scan failed: " + e.message); }
   finally { drop.classList.remove("busy"); }
 }
+// Chrome's built-in reader (macOS / ChromeOS) first, then jsQR (Windows / Linux, or when the built-in one misses).
+async function detectQR(bmp) {
+  if ("BarcodeDetector" in window) {
+    try {
+      const ok = (await BarcodeDetector.getSupportedFormats()).includes("qr_code");
+      if (ok) { const r = await new BarcodeDetector({ formats: ["qr_code"] }).detect(bmp); if (r.length) return r; }
+    } catch {}
+  }
+  if (typeof jsQR !== "function") return [];
+  // jsQR is pure JS: work on at most ~1600 px wide, then try the full size if that missed a small code
+  const found = [];
+  for (const scale of [Math.min(1, 1600 / bmp.width), 1]) {
+    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    const c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(bmp, 0, 0, w, h);
+    const r = jsQR(x.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "attemptBoth" });
+    if (r) {
+      const L = r.location, xs = [L.topLeftCorner.x, L.topRightCorner.x, L.bottomLeftCorner.x, L.bottomRightCorner.x].map(v => v / scale);
+      const ys = [L.topLeftCorner.y, L.topRightCorner.y, L.bottomLeftCorner.y, L.bottomRightCorner.y].map(v => v / scale);
+      const bx = Math.min(...xs), by = Math.min(...ys);
+      found.push({ rawValue: r.data, boundingBox: { x: bx, y: by, width: Math.max(...xs) - bx, height: Math.max(...ys) - by } });
+      break;
+    }
+    if (scale === 1) break;
+    await sleep(0);
+  }
+  return found;
+}
+
 function scanResult(e) {
   const dup = isDup(e), box = document.createElement("div");
   box.className = "found";

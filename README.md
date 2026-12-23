@@ -39,6 +39,6 @@ In aning vault: **+ add → import → choose backup file → import**. Then del
 
 ## notes
 
-- QR scanning uses Chrome's built-in `BarcodeDetector` (macOS / ChromeOS). On Windows / Linux Chrome, use the setup key under the QR instead.
+- QR scanning uses Chrome's built-in `BarcodeDetector` where it exists (macOS / ChromeOS) and the bundled [jsQR](https://github.com/cozmo/jsQR) 1.4.0 everywhere else (Windows / Linux). jsQR is Apache-2.0, see `lib/vendor/jsQR-LICENSE`.
 - No network requests, no analytics. The only permissions are storage, alarms, idle (auto-lock), activeTab + scripting (scan / fill on the tab you opened it on) and clipboardWrite.
 - Tests: `node test/run.mjs` (RFC 4226 / 6238 vectors, import formats, crypto).
