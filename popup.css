@@ -175,10 +175,11 @@ details { margin-top: 10px; } summary { color: var(--dim); cursor: pointer; }
 
 /* status bar */
 .status { display: flex; align-items: center; flex: none; height: 26px; background: rgba(0,0,0,.5); border-top: 1px solid var(--line); font-size: 10.5px; }
-.status .seg { padding: 0 6px; color: var(--dim); white-space: nowrap; }
+.status .seg { padding: 0 5px; color: var(--dim); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status .tag, #stKeys, #stLock { flex: none; }
 .status .tag { background: var(--a); color: #000; height: 100%; display: flex; align-items: center; font-weight: 700; }
 .status .sp { flex: 1; }
-.sb { background: none; border: 0; border-left: 1px solid var(--line); height: 100%; padding: 0 10px; white-space: nowrap; color: var(--a); cursor: pointer; }
+.sb { flex: none; background: none; border: 0; border-left: 1px solid var(--line); height: 100%; padding: 0 8px; white-space: nowrap; color: var(--a); cursor: pointer; }
 .sb:hover { background: color-mix(in srgb, var(--a) 12%, transparent); }
 .status.locked .sb { display: none; }
 
