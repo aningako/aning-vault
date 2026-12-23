@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>aning vault</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header class="bar">
+  <span class="dots"><i></i><i></i><i></i></span>
+  <span class="title" id="title">vault@aning: ~</span>
+  <span class="hb">
+    <button class="ib" id="bPop" title="pop out window">⧉</button>
+    <button class="ib" id="bLock" title="seal vault now">⏻</button>
+  </span>
+</header>
+
+<main id="app">
+  <!-- first run -->
+  <section class="screen" id="sSetup">
+    <pre class="boot" id="setupBoot"></pre>
+    <div class="card">
+      <div class="h">❯ init --vault</div>
+      <p class="dim">pick a passphrase. it encrypts every secret (AES-256-GCM, PBKDF2 600k). no passphrase = no recovery, so remember it.</p>
+      <label>passphrase<input type="password" id="setPass1" autocomplete="new-password"></label>
+      <div class="meter" id="meter"><i></i><i></i><i></i><i></i><span></span></div>
+      <label>again<input type="password" id="setPass2" autocomplete="new-password"></label>
+      <div class="row2"><button class="btn pri" id="bInit">[ seal vault ]</button></div>
+      <div class="err" id="setupErr"></div>
+      <div class="foot-links">
+        <a href="#" id="lnkRestore">restore a backup file</a>
+        <a href="#" id="lnkSyncFound" hidden>found a synced vault → use it</a>
+        <a href="#" id="lnkNoPass" class="warnlink">skip, no encryption</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- locked -->
+  <section class="screen" id="sLock">
+    <pre class="lockart" id="lockArt">
+      ╭───────╮
+      │ ╭───╮ │
+      │ │   │ │
+    ╭─┴─┴───┴─┴─╮
+    │    ▄█▄    │
+    │    ▀█▀    │
+    │     █     │
+    ╰───────────╯</pre>
+    <div class="lockmsg" id="lockMsg">VAULT SEALED</div>
+    <form id="unlockForm" class="unlock">
+      <span class="ps">passphrase:</span>
+      <input type="password" id="unlockPass" autocomplete="current-password" spellcheck="false">
+    </form>
+    <div class="err" id="lockErr"></div>
+    <div class="foot-links center"><a href="#" id="lnkForgot" class="warnlink">forgot it? wipe vault</a></div>
+  </section>
+
+  <!-- codes -->
+  <section class="screen" id="sMain">
+    <div class="prompt"><span class="ps">❯</span> <span class="cmd">otp</span> <span class="dim">--grep</span>
+      <input id="q" placeholder="type to search…" spellcheck="false" autocomplete="off"></div>
+    <div class="list" id="list"></div>
+    <div class="empty" id="empty" hidden>
+      <pre>
+   no keys yet.
+   ❯ add one with  [ + add ]
+     scan a QR on this page, paste a
+     setup key, or import a backup.</pre>
+    </div>
+  </section>
+
+  <!-- add -->
+  <section class="screen" id="sAdd">
+    <div class="tabs" id="addTabs">
+      <button data-t="scan" class="on">scan</button><button data-t="manual">key</button><button data-t="import">import</button>
+      <button class="x" id="addClose" title="back">✕</button>
+    </div>
+    <div class="pane on" data-p="scan">
+      <button class="btn pri wide" id="bScanTab">⌖ scan this tab for QR codes</button>
+      <div class="drop" id="drop" tabindex="0">
+        <canvas id="scanCv" hidden></canvas>
+        <div class="drop-t">or drop / paste (⌘V) a QR screenshot here<br><span class="dim">or</span> <label class="filebtn">choose image<input type="file" id="scanFile" accept="image/*" hidden></label></div>
+      </div>
+      <div id="scanRes"></div>
+    </div>
+    <div class="pane" data-p="manual">
+      <label>issuer<input id="mIssuer" placeholder="GitHub, Sophos, AWS…" spellcheck="false"></label>
+      <label>account<input id="mAccount" placeholder="you@example.com" spellcheck="false"></label>
+      <label>setup key <span class="dim">(or paste an otpauth:// link)</span><input id="mSecret" placeholder="JBSW Y3DP EHPK 3PXP" spellcheck="false" autocomplete="off"></label>
+      <details id="mAdv"><summary>advanced</summary>
+        <div class="grid">
+          <label>type<select id="mType"><option value="totp">time (TOTP)</option><option value="hotp">counter (HOTP)</option><option value="steam">Steam Guard</option><option value="battle">Battle.net</option></select></label>
+          <label>algorithm<select id="mAlgo"><option>SHA1</option><option>SHA256</option><option>SHA512</option></select></label>
+          <label>digits<select id="mDigits"><option>6</option><option>7</option><option>8</option></select></label>
+          <label>period<input id="mPeriod" type="number" min="1" value="30"></label>
+          <label>counter<input id="mCounter" type="number" min="0" value="0"></label>
+          <label>key format<select id="mFmt"><option value="b32">base32</option><option value="hex">hex</option></select></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="mAppend"> fill by appending to the password box (Sophos style)</label>
+      </details>
+      <div class="row2"><button class="btn pri" id="bManual">[ add key ]</button></div>
+      <div class="err" id="mErr"></div>
+    </div>
+    <div class="pane" data-p="import">
+      <p class="dim">aning vault backup, Authenticator-extension backup (.json / .txt), Google Authenticator export link, or any list of otpauth:// links.</p>
+      <label class="filebtn wide">choose backup file<input type="file" id="impFile" accept=".json,.txt,application/json,text/plain" hidden></label>
+      <textarea id="impText" placeholder="…or paste here" spellcheck="false"></textarea>
+      <div class="row2"><button class="btn pri" id="bImport">[ import ]</button></div>
+      <div class="err" id="impErr"></div>
+    </div>
+  </section>
+
+  <!-- settings -->
+  <section class="screen" id="sSet">
+    <div class="tabs"><button class="on">settings</button><button class="x" id="setClose" title="back">✕</button></div>
+    <div class="set">
+      <div class="grp">look</div>
+      <div class="opt"><span>accent</span><span class="sw" id="accents"></span></div>
+      <label class="opt"><span>decode animation</span><input type="checkbox" id="oScramble"></label>
+      <label class="opt"><span>hide codes until hover <span class="dim">(screen share)</span></span><input type="checkbox" id="oHide"></label>
+      <label class="opt"><span>sort</span><select id="oSort"><option value="manual">manual (drag)</option><option value="az">A → Z</option><option value="recent">recently used</option></select></label>
+      <div class="grp">behaviour</div>
+      <label class="opt"><span>close popup after copy</span><input type="checkbox" id="oClose"></label>
+      <label class="opt"><span>also fill code into the page on click</span><input type="checkbox" id="oFill"></label>
+      <div class="grp">security</div>
+      <label class="opt"><span>auto-lock after</span><select id="oLock"><option value="1">1 min</option><option value="5">5 min</option><option value="15">15 min</option><option value="60">1 hour</option><option value="480">8 hours</option><option value="0">browser restart</option></select></label>
+      <label class="opt"><span>lock when idle 15 min</span><input type="checkbox" id="oIdle"></label>
+      <div class="opt"><span id="passLbl">passphrase</span><button class="btn sm" id="bPass">change</button></div>
+      <div class="grp">sync &amp; backup</div>
+      <label class="opt"><span>sync encrypted vault via Chrome sync</span><input type="checkbox" id="oSync"></label>
+      <div class="opt"><span>backup (encrypted)</span><button class="btn sm" id="bExportEnc">export</button></div>
+      <div class="opt"><span>backup (plain otpauth list)</span><button class="btn sm warn" id="bExportPlain">export</button></div>
+      <div class="grp danger">danger</div>
+      <div class="opt"><span>wipe everything</span><button class="btn sm warn" id="bWipe">wipe</button></div>
+      <p class="dim about">aning vault <span id="ver"></span> · made by aning · nothing leaves your browser</p>
+    </div>
+  </section>
+</main>
+
+<footer class="status" id="status">
+  <span class="seg tag">[vault]</span>
+  <span class="seg" id="stKeys">0 keys</span>
+  <span class="seg" id="stEnc">—</span>
+  <span class="seg" id="stLock"></span>
+  <span class="sp"></span>
+  <button class="sb" id="bAdd" title="add a key">+ add</button>
+  <button class="sb" id="bSet" title="settings">⚙</button>
+</footer>
+
+<div class="modal" id="modal" hidden><div class="mbox" id="mbox"></div></div>
+<div class="toast" id="toast"></div>
+<script type="module" src="popup.js"></script>
+</body>
+</html>
