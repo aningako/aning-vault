@@ -3,6 +3,7 @@ import { hotp, counterAt, remaining, period, group, hexToB32 } from "./lib/otp.j
 import { makeEntry, parseAny, toOtpauth } from "./lib/formats.js";
 import { ITER, b64, unb64, randomBytes, deriveKey, seal, unseal, strength } from "./lib/crypto.js";
 import { drawQR } from "./lib/qr.js";
+import { canon, merge, snapshot, stamp as stampEdits, uniqueIds } from "./lib/merge.js";
 
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -13,7 +14,7 @@ const initial = n => (String(n).match(/[a-z0-9]/i) || ["?"])[0].toUpperCase();
 
 const DEF = { accent: "green", scramble: true, hide: false, sort: "manual", closeOnCopy: false, fillOnCopy: false, lockMin: 15, lockIdle: false, sync: false };
 const ACCENTS = { green: "#00ff5f", amber: "#ffb000", cyan: "#00e5ff", red: "#ff3b5c", violet: "#b388ff" };
-const S = { vault: null, entries: [], key: null, exp: 0, settings: { ...DEF }, q: "", sel: -1, tab: null, host: "",
+const S = { vault: null, entries: [], dels: [], snap: null, keys: new Map(), blocked: false, key: null, exp: 0, settings: { ...DEF }, q: "", sel: -1, tab: null, host: "",
   codes: new Map(), anim: false, fails: 0, pending: null, popout: new URLSearchParams(location.search).has("popout") };
 const local = chrome.storage.local, session = chrome.storage.session, sync = chrome.storage.sync;
 const byId = id => S.entries.find(e => e.id === id);
@@ -26,18 +27,36 @@ async function loadSettings() {
 }
 const saveSettings = () => local.set({ settings: S.settings });
 
-async function writeVault(v) {
-  v.rev = (S.vault?.rev || 0) + 1; v.updated = Date.now();
+// saves and syncs run one after the other, never interleaved
+let chain = Promise.resolve();
+const queue = fn => { const p = chain.then(fn); chain = p.catch(() => {}); return p; };
+
+// vault contents: entries (iv/ct) + tombstones of deleted keys (dl), both sealed
+async function openBox(key, v) {
+  const entries = await unseal(key, v);
+  return { entries: uniqueIds(entries), dels: v.dl ? await unseal(key, v.dl).catch(() => []) : [] };
+}
+function setEntries(entries, dels = []) { S.entries = entries; S.dels = dels; S.snap = snapshot(entries); }
+function stampChanges() {
+  if (!S.snap) return;
+  S.dels = stampEdits(S.entries, S.snap, S.dels); S.snap = snapshot(S.entries);
+}
+async function persist() {
+  const old = S.vault, key = S.key, meta = { rev: (old?.rev || 0) + 1, updated: Date.now() };
+  let v;
+  if (old?.enc) {
+    if (!key) throw new Error("vault is locked");
+    const entries = S.entries, dels = S.dels;
+    v = { v: 1, enc: true, salt: old.salt, iter: old.iter, ka: old.ka || 0, ...meta, ...(await seal(key, entries)), dl: await seal(key, dels) };
+  } else v = { v: 1, enc: false, entries: S.entries, ...meta };
   S.vault = v;
   await local.set({ vault: v });
-  if (S.settings.sync && v.enc) pushSync(v).catch(e => toast("sync: " + e.message, true));
 }
 async function saveEntries() {
-  if (S.vault?.enc) {
-    if (!S.key) throw new Error("vault is locked");
-    const box = await seal(S.key, S.entries);
-    await writeVault({ v: 1, enc: true, salt: S.vault.salt, iter: S.vault.iter, ...box });
-  } else await writeVault({ v: 1, enc: false, entries: S.entries });
+  if (S.vault?.enc && !S.key) throw new Error("vault is locked");
+  stampChanges();
+  await queue(persist);
+  if (S.settings.sync) queue(syncNow).catch(syncErr);
   renderStatus();
 }
 
@@ -56,7 +75,7 @@ async function recallKey() {
 }
 async function lockNow() {
   await session.remove("k"); chrome.alarms.clear("autolock");
-  S.key = null; S.entries = []; S.codes.clear(); S.exp = 0;
+  S.key = null; S.snap = null; S.entries = []; S.dels = []; S.keys.clear(); S.blocked = false; S.codes.clear(); S.exp = 0;
   lockScreen();
 }
 
@@ -76,6 +95,55 @@ async function pullSync() {
   const keys = Array.from({ length: m.n }, (_, i) => "vault_" + i), got = await sync.get(keys);
   try { const v = JSON.parse(keys.map(k => got[k] || "").join("")); return v && v.enc ? v : null; } catch { return null; }
 }
+const syncErr = e => toast("sync: " + e.message, true);
+// Pull the synced vault, merge it with ours, write back whatever side is behind.
+async function syncNow() {
+  if (!S.settings.sync || !S.vault?.enc || !S.key || !S.snap) return;
+  const key = S.key, r = await pullSync();
+  if (!r) return pushSync(S.vault);
+  const rkey = r.salt === S.vault.salt ? key : S.keys.get(r.salt);
+  S.blocked = !rkey;
+  if (!rkey) return renderStatus(); // sealed with another passphrase: never overwrite what we can't read
+  let rd;
+  try { rd = await openBox(rkey, r); } catch { return pushSync(S.vault); } // chunks of two writes got mixed: the other side still has its own copy and merges again
+  if (S.key !== key || !S.snap) return; // locked meanwhile
+  stampChanges();
+  const mine = { entries: S.entries, dels: S.dels }, rNewer = (r.updated || 0) > (S.vault.updated || 0);
+  const m = merge(mine, rd, rNewer);
+  const swap = r.salt !== S.vault.salt && ((r.ka || 0) === (S.vault.ka || 0) ? rNewer : (r.ka || 0) > (S.vault.ka || 0)); // newest passphrase wins
+  const upToDate = canon(m) === canon(mine) && !swap, remoteOk = canon(m) === canon(rd) && (swap || r.salt === S.vault.salt);
+  if (upToDate && remoteOk) return;
+  if (!upToDate) {
+    const had = new Map(S.entries.map(e => [e.id, e])), n0 = had.size;
+    // keep the same objects, open dialogs and rows point at them
+    const next = m.entries.map(e => { const o = had.get(e.id); if (!o) return e; for (const k of Object.keys(o)) if (!(k in e)) delete o[k]; return Object.assign(o, e); });
+    const add = next.filter(e => !had.has(e.id)).length, del = n0 + add - next.length;
+    setEntries(next, m.dels);
+    if (swap) { S.keys.set(S.vault.salt, key); S.key = rkey; S.vault = { ...S.vault, salt: r.salt, iter: r.iter, ka: r.ka || 0 }; await rememberKey(rkey); }
+    if ($("#sMain").classList.contains("on")) render();
+    if (add || del) toast("synced" + (add ? ` · +${add}` : "") + (del ? ` · -${del}` : ""));
+  }
+  if (remoteOk) { S.vault = r; await local.set({ vault: r }); }
+  else { await persist(); await pushSync(S.vault); }
+}
+// sync + ask for the other passphrase when the synced vault uses a different one
+async function syncUI() {
+  await queue(syncNow);
+  if (!S.blocked) return;
+  const p = await askPass("merge synced vault", "your other Chrome uses a different passphrase. type that one to merge both vaults:");
+  const r = p && S.key && (await pullSync());
+  if (r) {
+    const k = await deriveKey(p, unb64(r.salt), r.iter || ITER);
+    try { await unseal(k, r); S.keys.set(r.salt, k); } catch { return toast("wrong passphrase · sync paused, nothing changed", true); }
+    return queue(syncNow);
+  }
+  toast("sync paused · nothing changed", true);
+}
+let syncT;
+chrome.storage.onChanged.addListener((c, area) => {
+  if (area !== "sync" || !Object.keys(c).some(k => k.startsWith("vault_"))) return;
+  clearTimeout(syncT); syncT = setTimeout(() => queue(syncNow).catch(syncErr), 600);
+});
 async function clearSync() {
   const m = (await sync.get("vault_meta")).vault_meta;
   await sync.remove(["vault_meta", ...Array.from({ length: m?.n || 0 }, (_, i) => "vault_" + i)]);
@@ -101,18 +169,15 @@ async function boot() {
     } catch {}
   }
   $("#title").textContent = "vault@aning: ~" + (S.host ? "/" + S.host : "");
-  let { vault } = await local.get("vault");
-  if (S.settings.sync) {
-    const r = await pullSync().catch(() => null);
-    if (r && (!vault || (r.updated || 0) > (vault.updated || 0))) { vault = r; await local.set({ vault }); }
-  }
+  const { vault } = await local.get("vault");
   S.vault = vault || null;
   if (!vault) return setupScreen();
-  if (!vault.enc) { S.entries = vault.entries || []; return mainScreen(true); }
+  if (!vault.enc) { setEntries(uniqueIds(vault.entries || [])); return mainScreen(true); }
   const k = await recallKey();
   if (k) {
-    try { S.entries = await unseal(k, vault); S.key = k; await rememberKey(k); return mainScreen(true); }
-    catch { await session.remove("k"); }
+    const d = await openBox(k, vault).catch(() => null);
+    if (d) { setEntries(d.entries, d.dels); S.key = k; await rememberKey(k); mainScreen(true); return syncUI().catch(syncErr); }
+    await session.remove("k");
   }
   lockScreen();
 }
@@ -142,14 +207,14 @@ $("#bInit").onclick = async () => {
   await sleep(30);
   const salt = randomBytes(16), key = await deriveKey(p1, salt, ITER);
   S.vault = { v: 1, enc: true, salt: b64(salt), iter: ITER, rev: 0 };
-  S.key = key; S.entries = S.pending || []; S.pending = null;
+  setEntries([]); S.key = key; S.entries = S.pending || []; S.pending = null;
   await saveEntries(); await rememberKey(key);
   mainScreen(true);
 };
 $("#lnkNoPass").onclick = async e => {
   e.preventDefault();
   if (!(await confirmBox("no encryption?", "your secrets will sit in Chrome's storage as plain text. anyone with access to this profile can copy every 2FA key. sync won't be available.", null, "I get it, skip"))) return;
-  S.vault = { v: 1, enc: false, rev: 0 }; S.entries = S.pending || []; S.pending = null;
+  S.vault = { v: 1, enc: false, rev: 0 }; setEntries([]); S.entries = S.pending || []; S.pending = null;
   await saveEntries(); mainScreen(true);
 };
 $("#lnkSyncFound").onclick = async e => {
@@ -160,6 +225,7 @@ $("#lnkSyncFound").onclick = async e => {
   lockScreen("synced vault found — unlock with its passphrase");
 };
 $("#lnkRestore").onclick = e => { e.preventDefault(); pickFile(".json,.txt", restoreText); };
+const fromBackup = x => { const e = makeEntry(x); if (x.m) e.m = x.m; if (Array.isArray(x.sites)) e.sites = x.sites; return e; };
 async function restoreText(text) {
   let r; try { r = parseAny(text); } catch (err) { return toast("can't read that file", true); }
   if (r.backup) {
@@ -167,9 +233,9 @@ async function restoreText(text) {
     if (p == null) return;
     try {
       const key = await deriveKey(p, unb64(r.backup.salt), r.backup.iter || ITER);
-      const ents = (await unseal(key, r.backup)).map(makeEntry);
+      const ents = uniqueIds((await unseal(key, r.backup)).map(fromBackup));
       S.vault = { v: 1, enc: true, salt: r.backup.salt, iter: r.backup.iter || ITER, rev: 0 };
-      S.key = key; S.entries = ents;
+      S.key = key; setEntries(ents);
       await saveEntries(); await rememberKey(key);
       toast(`restored ${ents.length} keys`); mainScreen(true);
     } catch { toast("wrong passphrase for that backup", true); }
@@ -191,22 +257,33 @@ $("#unlockForm").addEventListener("submit", async ev => {
   ev.preventDefault();
   const p = $("#unlockPass").value, m = $("#lockMsg"), inp = $("#unlockPass");
   if (!p || inp.disabled) return;
+  let hint = "";
   inp.disabled = true; m.className = "lockmsg"; m.textContent = "DERIVING KEY…";
   await sleep(30);
   try {
     const key = await deriveKey(p, unb64(S.vault.salt), S.vault.iter || ITER);
-    S.entries = await unseal(key, S.vault);
+    const r = S.settings.sync ? await pullSync().catch(() => null) : null;
+    let d;
+    try { d = await openBox(key, S.vault); }
+    catch (err) {
+      if (r && r.salt !== S.vault.salt && (await unseal(await deriveKey(p, unb64(r.salt), r.iter || ITER), r).then(() => 1, () => 0))) hint = "that is your other Chrome's new passphrase · type the old one here once, then they merge";
+      throw err;
+    }
+    if (r && r.salt !== S.vault.salt) S.keys.set(r.salt, await deriveKey(p, unb64(r.salt), r.iter || ITER));
+    for (const [salt, k] of S.keys) if (!(await unseal(k, r).then(() => 1, () => 0))) S.keys.delete(salt);
+    setEntries(d.entries, d.dels);
     S.key = key; S.fails = 0;
     await rememberKey(key);
     m.textContent = "ACCESS GRANTED"; $("#sLock").classList.add("unlocking");
     await sleep(420);
     $("#sLock").classList.remove("unlocking");
     mainScreen(true);
+    syncUI().catch(syncErr);
   } catch {
     S.fails++;
     m.textContent = "ACCESS DENIED"; m.className = "lockmsg denied";
     $("#lockErr").className = "err";
-    $("#lockErr").textContent = `wrong passphrase · attempt ${S.fails}` + (S.fails >= 5 ? " · cooling down" : "");
+    $("#lockErr").textContent = (hint || `wrong passphrase · attempt ${S.fails}`) + (S.fails >= 5 ? " · cooling down" : "");
     $("#unlockForm").classList.remove("shake"); void $("#unlockForm").offsetWidth; $("#unlockForm").classList.add("shake");
     if (S.fails >= 5) await sleep(Math.min(30000, 2000 * 2 ** (S.fails - 5)));
   } finally {
@@ -517,7 +594,7 @@ $("#bScanBot").onclick = quickScan;
 const isDup = e => S.entries.some(x => x.secret === e.secret && x.account === e.account && x.type === e.type);
 async function addEntries(list) {
   let n = 0;
-  for (const e of list) if (!isDup(e)) { S.entries.push(e); n++; }
+  for (const e of list) if (!isDup(e)) { if (byId(e.id)) e.id = crypto.randomUUID(); S.entries.push(e); n++; }
   if (n) await saveEntries();
   return n;
 }
@@ -674,8 +751,8 @@ $("#oSync").addEventListener("change", async () => {
   if (on && !S.vault?.enc) { $("#oSync").checked = false; return toast("set a passphrase first · sync only carries the encrypted vault", true); }
   S.settings.sync = on; await saveSettings();
   try {
-    if (on) { await pushSync(S.vault); toast("synced · open the vault on your other Chrome and pick 'use synced vault'"); }
-    else { await clearSync(); toast("sync off · synced copy removed"); }
+    if (on) { await syncUI(); if (!S.blocked) toast("sync on · keys merge with your other Chromes"); renderStatus(); }
+    else { await queue(clearSync); S.blocked = false; toast("sync off · synced copy removed"); }
   } catch (e) { toast("sync: " + e.message, true); }
 });
 $("#bPass").onclick = () => {
@@ -697,8 +774,12 @@ $("#bPass").onclick = () => {
         catch { err.className = "err"; err.textContent = "current passphrase is wrong"; b.querySelector("#pOk").disabled = false; return; }
       }
       const salt = randomBytes(16), key = await deriveKey(n1, salt, ITER);
-      S.vault = { ...S.vault, enc: true, salt: b64(salt), iter: ITER };
-      S.key = key; await saveEntries(); await rememberKey(key);
+      if (S.settings.sync && enc) await queue(syncNow).catch(syncErr);
+      await queue(async () => {
+        if (S.key) S.keys.set(S.vault.salt, S.key); // the synced copy still uses the old key until the next push
+        S.vault = { ...S.vault, enc: true, salt: b64(salt), iter: ITER, ka: Date.now() }; S.key = key;
+      });
+      await saveEntries(); await rememberKey(key);
       close(); toast("passphrase saved · make a fresh backup"); settingsScreen();
     };
   });
@@ -723,6 +804,7 @@ $("#bWipe").onclick = async () => {
   if (await confirmBox("wipe vault?", `deletes all ${S.entries.length} keys from this browser${S.settings.sync ? " and the synced copy" : ""}. no undo. export a backup first if you need one.`, "wipe", "wipe")) wipe();
 };
 async function wipe() {
+  await chain; S.snap = null;
   try { if (S.settings.sync || (await sync.get("vault_meta")).vault_meta) await clearSync(); } catch {}
   await local.clear(); await session.clear(); await chrome.alarms.clearAll();
   location.reload();
@@ -743,7 +825,7 @@ function renderStatus() {
   const n = S.entries.length;
   $("#stKeys").textContent = `${n} key${n === 1 ? "" : "s"}`;
   const st = $("#stEnc");
-  st.textContent = S.vault?.enc ? "aes-256" + (S.settings.sync ? " · sync" : "") : S.vault ? "⚠ plain" : "—";
+  st.textContent = S.vault?.enc ? "aes-256" + (S.settings.sync ? (S.blocked ? " · sync paused" : " · sync") : "") : S.vault ? "⚠ plain" : "—";
   st.style.color = S.vault && !S.vault.enc ? "var(--warn)" : "";
 }
 setInterval(() => {

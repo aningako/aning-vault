@@ -36,4 +36,25 @@ const salt=randomBytes(16); const kk=await deriveKey("hunter22hunter",salt,1000)
 let bad=false; try{ await unseal(await deriveKey("wrong",salt,1000),box);}catch{bad=true} eq(bad,true,"wrong key rejects");
 // qr sizes
 eq(encodeQR("otpauth://totp/Example:aning?secret=JBSWY3DPEHPK3PXP&issuer=Example").length>=21,true,"qr");
+// sync merge
+{ const { merge, stamp, snapshot, canon } = await import("../lib/merge.js");
+  const K=(id,m,x={})=>({id,type:"totp",secret:"S"+id,account:id,issuer:id,used:0,counter:0,...(m?{m}:{}),...x}), V=(entries,dels=[])=>({entries,dels}), ids=v=>v.entries.map(e=>e.id).sort().join("");
+  const N=1e12;
+  eq(ids(merge(V([K("a"),K("b")]),V([K("a"),K("c")]),true,N)),"abc","union, old vaults without timestamps");
+  eq(ids(merge(V([K("a",5)],[{id:"b",at:9}]),V([K("a",5),K("b",5)]),false,9)),"a","delete travels");
+  eq(ids(merge(V([K("a",5)],[{id:"b",at:9}]),V([K("a",5),K("b",10)]),false,9)),"ab","edit after delete wins");
+  let m=merge(V([K("a",9,{issuer:"new"})]),V([K("a",5,{issuer:"old",used:7,counter:4})]),true,N);
+  eq(m.entries[0].issuer,"new","latest edit wins"); eq(m.entries[0].used,7,"used max"); eq(m.entries[0].counter,4,"counter max");
+  m=merge(V([K("z",1,{secret:"Q",account:"q"})]),V([K("y",1,{secret:"Q",account:"q"})]),true,N); eq(m.entries.length,1,"twin joined"); eq(m.entries[0].id,"y","stable id");
+  const l=[K("a"),K("b"),K("c")], s=snapshot(l); l[0].used=99; l[1].issuer="x"; const d=stamp([l[0],l[1]],s,[],50);
+  eq(l[0].m,undefined,"use is not an edit"); eq(l[1].m,50,"edit stamped"); eq(JSON.stringify(d),'[{"id":"c","at":50}]',"tombstone");
+  // random edits on 3 machines through one shared slot must converge
+  for(let run=0;run<300;run++){ let t=1000,slot=null; const dev=[0,1,2].map(()=>({v:V([]),u:0})); let n=0;
+    const syn=x=>{ if(!slot){slot=structuredClone(x);return} const r=merge(x.v,slot.v,slot.u>x.u,t); if(canon(r)!==canon(slot.v)){x.v=r;x.u=++t;slot=structuredClone(x)}else{x.v=r;x.u=slot.u} };
+    for(let i=0;i<40;i++){ const x=dev[Math.random()*3|0], sn=snapshot(x.v.entries), q=Math.random(), es=x.v.entries; t++;
+      if(q<.4||!es.length) es.push(K("k"+n++)); else if(q<.6) es[Math.random()*es.length|0].issuer="i"+t; else if(q<.75) es.splice(Math.random()*es.length|0,1); else if(q<.85) es.reverse();
+      if(q<.85||!es.length){ x.v.dels=stamp(es,sn,x.v.dels,t); x.u=t } if(Math.random()<.4) syn(x); }
+    for(let i=0;i<3;i++) dev.forEach(syn);
+    eq(canon(dev[0].v),canon(dev[1].v),"converge 0/1"); eq(canon(dev[1].v),canon(dev[2].v),"converge 1/2"); }
+}
 console.log(fail? fail+" FAILED":"ALL PASS");

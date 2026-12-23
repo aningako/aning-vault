@@ -33,7 +33,7 @@ Personal 2FA authenticator for Chrome. Terminal look, encrypted, local only. mad
 - pin, drag to reorder, sort A→Z / recently used, edit, delete, show setup key
 - **QR export** of any key to move it to your phone (own QR encoder)
 - **hide codes until hover** for screen sharing
-- **sync**: optional, carries only the encrypted vault through Chrome sync to your other Chromes
+- **sync**: optional, carries only the encrypted vault through Chrome sync to your other Chromes. Keys are **merged** one by one: adds, edits and deletes from every machine are kept, the latest edit of a key wins
 - **backup**: encrypted export (same passphrase), plain otpauth export (with a warning), restore on a fresh install
 - accents: green, amber, cyan, red, violet. Decode animation on new codes, red countdown fuse in the last 5 s
 - pop-out window
