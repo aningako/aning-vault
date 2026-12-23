@@ -10,6 +10,7 @@
   <span class="dots"><i></i><i></i><i></i></span>
   <span class="title" id="title">vault@aning: ~</span>
   <span class="hb">
+    <button class="ib scanib" id="bScanTop" title="scan this page for a 2FA QR code">⌖</button>
     <button class="ib" id="bPop" title="pop out window">⧉</button>
     <button class="ib" id="bLock" title="seal vault now">⏻</button>
   </span>
@@ -63,9 +64,9 @@
     <div class="empty" id="empty" hidden>
       <pre>
    no keys yet.
-   ❯ add one with  [ + add ]
-     scan a QR on this page, paste a
-     setup key, or import a backup.</pre>
+   ❯ [ ⌖ scan ]  grab the 2FA QR on this page
+   ❯ [ + add ]   paste a setup key or
+                 import a backup</pre>
     </div>
   </section>
 
@@ -143,6 +144,7 @@
   <span class="seg" id="stEnc">—</span>
   <span class="seg" id="stLock"></span>
   <span class="sp"></span>
+  <button class="sb" id="bScanBot" title="scan this page for a 2FA QR code">⌖ scan</button>
   <button class="sb" id="bAdd" title="add a key">+ add</button>
   <button class="sb" id="bSet" title="settings">⚙</button>
 </footer>

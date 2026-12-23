@@ -86,6 +86,7 @@ function show(id) {
   $$(".screen").forEach(s => s.classList.toggle("on", s.id === id));
   $("#status").classList.toggle("locked", id === "sLock" || id === "sSetup");
   $("#bLock").hidden = !S.vault?.enc || id === "sLock" || id === "sSetup";
+  $("#bScanTop").hidden = id === "sLock" || id === "sSetup";
   renderStatus();
 }
 
@@ -505,6 +506,13 @@ function switchTab(t) {
 $$("#addTabs button[data-t]").forEach(b => (b.onclick = () => switchTab(b.dataset.t)));
 $("#addClose").onclick = () => mainScreen();
 $("#bAdd").onclick = () => addScreen();
+// one-click scan (title bar ⌖ / status bar): open the scan pane and scan the current tab right away
+async function quickScan() {
+  if (!S.tab) { addScreen(); return toast("open the vault from the toolbar on the page that shows the QR", true); }
+  addScreen(); $("#bScanTab").click();
+}
+$("#bScanTop").onclick = quickScan;
+$("#bScanBot").onclick = quickScan;
 
 const isDup = e => S.entries.some(x => x.secret === e.secret && x.account === e.account && x.type === e.type);
 async function addEntries(list) {
