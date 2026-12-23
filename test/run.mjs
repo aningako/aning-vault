@@ -14,8 +14,8 @@ for(const [t,a,b,c] of T){ const ctr=Math.floor(t/30); for(const [alg,exp] of [[
 // steam (known: just shape)
 const st=await hotp({secret:k1,algo:"SHA1",type:"steam"},1); eq(/^[2-9BCDFGHJKMNPQRTVWXY]{5}$/.test(st),true,"steam shape");
 // otpauth roundtrip
-const e=parseOtpauth("otpauth://totp/Sophos:aning@corp?secret=JBSWY3DPEHPK3PXP&issuer=Sophos&period=30");
-eq(e.issuer,"Sophos","iss"); eq(e.account,"aning@corp","acc"); eq(parseOtpauth(toOtpauth(e)).secret,e.secret,"rt");
+const e=parseOtpauth("otpauth://totp/Example:you@corp?secret=JBSWY3DPEHPK3PXP&issuer=Example&period=30");
+eq(e.issuer,"Example","iss"); eq(e.account,"you@corp","acc"); eq(parseOtpauth(toOtpauth(e)).secret,e.secret,"rt");
 // Authenticator-extension style JSON (dummy secrets)
 const auth={ "abc":{account:"me@x.com",issuer:"GitHub",secret:"JBSWY3DPEHPK3PXP",type:"totp",period:30,digits:6,algorithm:"SHA1",encrypted:false,hash:"abc",index:0,counter:0},
  "def":{account:"steam1",issuer:"Steam",secret:"JBSWY3DPEHPK3PXQ",type:"steam",encrypted:false},
@@ -35,5 +35,5 @@ r=parseAny("otpauth-migration://offline?data="+encodeURIComponent(b64)); eq(r.en
 const salt=randomBytes(16); const kk=await deriveKey("hunter22hunter",salt,1000); const box=await seal(kk,[{a:1}]); eq((await unseal(kk,box))[0].a,1,"aes");
 let bad=false; try{ await unseal(await deriveKey("wrong",salt,1000),box);}catch{bad=true} eq(bad,true,"wrong key rejects");
 // qr sizes
-eq(encodeQR("otpauth://totp/Sophos:aning?secret=JBSWY3DPEHPK3PXP&issuer=Sophos").length>=21,true,"qr");
+eq(encodeQR("otpauth://totp/Example:aning?secret=JBSWY3DPEHPK3PXP&issuer=Example").length>=21,true,"qr");
 console.log(fail? fail+" FAILED":"ALL PASS");

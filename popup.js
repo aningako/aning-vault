@@ -375,7 +375,7 @@ function injectFill(code, mode) {
   };
   const inputs = [...document.querySelectorAll("input")].filter(usable);
   const act = document.activeElement;
-  if (mode === "append") { // Sophos style: password + code in one box
+  if (mode === "append") { // VPN portal style: password + code in one box
     const pw = usable(act) && act.type === "password" ? act : inputs.find(i => i.type === "password");
     if (!pw) return false;
     if (!pw.value.endsWith(code)) setv(pw, pw.value + code);
@@ -466,7 +466,7 @@ function editEntry(e) {
   modal(`<h3>❯ edit ${esc(e.issuer || e.account)}</h3>
     <label>issuer<input id="eIss" value="${esc(e.issuer)}" spellcheck="false"></label>
     <label>account<input id="eAcc" value="${esc(e.account)}" spellcheck="false"></label>
-    <label class="chk"><input type="checkbox" id="eApp" ${e.fill === "append" ? "checked" : ""}> fill by appending to the password box (Sophos style)</label>
+    <label class="chk"><input type="checkbox" id="eApp" ${e.fill === "append" ? "checked" : ""}> fill by appending to the password box (VPN portal style)</label>
     ${(e.sites || []).length ? `<p class="dim">@here on: ${esc(e.sites.join(", "))} <a href="#" id="eSites">forget</a></p>` : ""}
     <p class="dim">${e.type} · ${e.algo} · ${e.digits} digits${e.type === "hotp" ? " · counter " + e.counter : " · " + e.period + "s"} · <a href="#" id="eSec">show setup key</a></p>
     <div class="row2"><button class="btn warn" id="eDel">delete</button><span style="flex:1"></span><button class="btn" data-x>cancel</button><button class="btn pri" id="eSave">save</button></div>`, (b, close) => {

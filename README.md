@@ -3,10 +3,22 @@
 Personal 2FA authenticator for Chrome. Terminal look, encrypted, local only. made by aning.
 
 ```
-❯ otp --grep sop
-  [S] Sophos Firewall  pw+        995 439
+❯ otp --grep vpn
+  [V] VPN Portal      pw+        995 439
       aning                       ▮▮▮▮▮▮▮▮▯▯ 26s
 ```
+
+## screenshots
+
+<p>
+  <img src="docs/main.png" width="260" alt="codes">
+  <img src="docs/add.png" width="260" alt="add a key: scan this tab, drop a QR, type a key or import">
+  <img src="docs/settings.png" width="260" alt="settings">
+</p>
+<p>
+  <img src="docs/amber.png" width="260" alt="amber accent">
+  <img src="docs/locked.png" width="260" alt="locked vault">
+</p>
 
 ## features
 
@@ -16,7 +28,7 @@ Personal 2FA authenticator for Chrome. Terminal look, encrypted, local only. mad
 - **add keys**: scan the QR on the current tab, drop/paste (⌘V) a screenshot or pick an image, type the setup key (base32 or hex), or paste an `otpauth://` link
 - **import**: Authenticator-extension backup (.json/.txt), Google Authenticator export (`otpauth-migration://`), any list of `otpauth://` links, aning vault backups
 - **@here**: keys for the site you're on float to the top. Sites where you used *fill* are remembered (works for IP-address firewalls too)
-- **fill**: types the code into the page's 2FA box (also split digit boxes). Per-key **pw+ mode** appends the code to the password box instead, for Sophos Firewall / VPN portals that want `password + code`
+- **fill**: types the code into the page's 2FA box (also split digit boxes). Per-key **pw+ mode** appends the code to the password box instead, for firewall / VPN portals that want `password + code`
 - **keyboard**: open with ⌘⇧Y / Ctrl+Shift+Y, type to search, ↑↓, Enter = copy, Shift+Enter = fill, Esc = clear
 - pin, drag to reorder, sort A→Z / recently used, edit, delete, show setup key
 - **QR export** of any key to move it to your phone (own QR encoder)
